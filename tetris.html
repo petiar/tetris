@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tetris v JavaScripte</title>
+  <style>
+    :root {
+      --bg: #0b1020; /* tmavé pozadie */
+      --panel: #121a33;
+      --accent: #9ae6b4;
+      --text: #e6f0ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+      background: radial-gradient(1200px 800px at 10% 10%, #111a3a 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+    }
+    .app {
+      display: grid;
+      grid-template-columns: auto 260px;
+      gap: 16px;
+      padding: 16px;
+      width: min(100%, 980px);
+    }
+    .board-wrap {
+      background: linear-gradient(180deg, #0f1630, #0a0f22);
+      border: 1px solid #1e2a55;
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.04);
+      position: relative;
+    }
+    canvas#board {
+      display: block;
+      background: repeating-linear-gradient(0deg, rgba(255,255,255,.03) 0 1px, transparent 1px 30px),
+                  repeating-linear-gradient(90deg, rgba(255,255,255,.03) 0 1px, transparent 1px 30px),
+                  #0a0f22;
+      border-radius: 8px;
+    }
+    .sidebar {
+      background: var(--panel);
+      border: 1px solid #1e2a55;
+      border-radius: 16px;
+      padding: 16px;
+      display: grid;
+      gap: 14px;
+      align-content: start;
+      box-shadow: 0 10px 30px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.04);
+    }
+    .kpi {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi div { opacity: .9; }
+    .badge {
+      display: inline-block;
+      background: rgba(154,230,180,.14);
+      color: var(--accent);
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      border: 1px solid rgba(154,230,180,.35);
+    }
+    .panel {
+      background: #0d1430;
+      border: 1px solid #1e2a55;
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .grid-preview {
+      display: grid;
+      grid-template-columns: repeat(4, 22px);
+      grid-auto-rows: 22px;
+      gap: 2px;
+      align-self: start;
+      justify-self: start;
+      background: #0a0f22;
+      border-radius: 6px;
+      padding: 6px;
+      border: 1px solid #1e2a55;
+    }
+    .cell { width: 22px; height: 22px; border-radius: 3px; }
+    .controls { display: grid; gap: 8px; }
+    button {
+      background: linear-gradient(180deg, #1e2a55, #18234a);
+      color: #fff;
+      border: 1px solid #2b3a78;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform .05s ease, filter .15s ease, background .2s ease;
+    }
+    button:hover { filter: brightness(1.1); }
+    button:active { transform: translateY(1px); }
+    .hint { opacity: .8; font-size: 12px; line-height: 1.4; }
+    .footer { opacity: .6; font-size: 12px; }
+    @media (max-width: 900px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { order: -1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="board-wrap">
+      <canvas id="board" width="300" height="600" aria-label="Tetris hracia plocha" role="img"></canvas>
+      <div id="overlay" style="position:absolute;inset:16px;display:none;align-items:center;justify-content:center;">
+        <div style="background:#0d1430cc;border:1px solid #1e2a55;color:#fff;padding:16px 22px;border-radius:12px;text-align:center;">
+          <h2 id="overlayTitle" style="margin: 0 0 6px 0;">Pauza</h2>
+          <div id="overlaySubtitle" style="opacity:.8">Stlač <b>P</b> pre pokračovanie</div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="sidebar">
+      <div>
+        <span class="badge">Tetris • Vanilla JS</span>
+      </div>
+      <div class="kpi">
+        <div>Skóre</div><div id="score">0</div>
+        <div>Úroveň</div><div id="level">1</div>
+        <div>Riadky</div><div id="lines">0</div>
+      </div>
+      <div class="panel">
+        <div style="margin-bottom:6px;opacity:.8;">Ďalšie</div>
+        <div id="nextQueue" style="display:grid;gap:8px;"></div>
+      </div>
+      <div class="panel">
+        <div style="margin-bottom:6px;opacity:.8;">Držanie</div>
+        <div id="holdBox" class="grid-preview" aria-label="Hold"> </div>
+      </div>
+      <div class="controls">
+        <button id="btnNew">Nová hra</button>
+        <button id="btnPause">Pauza (P)</button>
+      </div>
+      <div class="panel hint">
+        <b>Ovládanie:</b><br>
+        ←/→ pohyb • ↓ rýchly pád • ↑/X otočiť • Z otočiť opačne • SPACE tvrdý pád • C držať • P pauza
+      </div>
+      <div class="footer">© Tetris demo – čistý HTML/JS/CSS</div>
+    </aside>
+  </div>
+
+<script>
+(function(){
+  // Konštanty hracej logiky
+  const COLS = 10, ROWS = 20;
+  const BLOCK = 30; // px – bude sa škálovať podľa veľkosti canvasu
+  const CANVAS = document.getElementById('board');
+  const CTX = CANVAS.getContext('2d');
+
+  // Farby kociek pre jednotlivé tvary
+  const COLORS = {
+    I: '#00f0f0', J: '#1e90ff', L: '#ffb647', O: '#f7df1e', S: '#47e6a1', T: '#b57bff', Z: '#ff6b6b',
+    ghost: 'rgba(255,255,255,0.2)'
+  };
+
+  // Matice tvarov (4x4, 1 = blok)
+  const SHAPES = {
+    I: [ [0,0,0,0], [1,1,1,1], [0,0,0,0], [0,0,0,0] ],
+    J: [ [1,0,0], [1,1,1], [0,0,0] ],
+    L: [ [0,0,1], [1,1,1], [0,0,0] ],
+    O: [ [1,1], [1,1] ],
+    S: [ [0,1,1], [1,1,0], [0,0,0] ],
+    T: [ [0,1,0], [1,1,1], [0,0,0] ],
+    Z: [ [1,1,0], [0,1,1], [0,0,0] ],
+  };
+
+  // Herný stav
+  let board, current, nextQueue, hold, heldThisTurn, score, level, lines, dropInterval, accTime, lastTime, running, gameOver;
+
+  function resetBoard() {
+    board = Array.from({length: ROWS}, () => Array(COLS).fill(null));
+  }
+
+  // Pomocné funkcie
+  function cloneMatrix(m){ return m.map(r => r.slice()); }
+  function rotate(matrix, dir=1){ // 1=clockwise, -1=ccw
+    const N = matrix.length;
+    const res = Array.from({length: N}, () => Array(N).fill(0));
+    for(let y=0;y<N;y++) for(let x=0;x<N;x++) res[x][N-1-y] = matrix[y][x];
+    return dir===1 ? res : rotate(rotate(rotate(matrix,1),1),1); // 3x CW = CCW
+  }
+  function getBag(){
+    const bag = ['I','J','L','O','S','T','Z'];
+    for (let i = bag.length -1; i>0; i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [bag[i],bag[j]] = [bag[j],bag[i]];
+    }
+    return bag;
+  }
+  function spawnPiece() {
+    if (nextQueue.length < 7) nextQueue.push(...getBag());
+    const type = nextQueue.shift();
+    const matrix = cloneMatrix(SHAPES[type]);
+    const x = Math.floor((COLS - matrix[0].length)/2);
+    const y = -getTopOffset(matrix);
+    return { type, matrix, x, y, color: COLORS[type] };
+  }
+  function getTopOffset(m){ // aby sa spawnovalo nad doskou korektne
+    for(let y=0;y<m.length;y++) if(m[y].some(v=>v)) return y;
+    return 0;
+  }
+  function collide(b, p){
+    for (let y=0; y<p.matrix.length; y++){
+      for (let x=0; x<p.matrix[y].length; x++){
+        if(!p.matrix[y][x]) continue;
+        const nx = p.x + x, ny = p.y + y;
+        if (ny >= ROWS || nx < 0 || nx >= COLS) return true;
+        if (ny >= 0 && b[ny][nx]) return true;
+      }
+    }
+    return false;
+  }
+  function merge(b, p){
+    for (let y=0; y<p.matrix.length; y++){
+      for (let x=0; x<p.matrix[y].length; x++){
+        if (p.matrix[y][x]){
+          const ny = p.y + y, nx = p.x + x;
+          if (ny >= 0) b[ny][nx] = p.color;
+        }
+      }
+    }
+  }
+  function clearLines(){
+    let cleared = 0;
+    outer: for(let y=ROWS-1;y>=0;y--){
+      if (board[y].every(c=>!!c)){
+        board.splice(y,1);
+        board.unshift(Array(COLS).fill(null));
+        cleared++;
+        y++; // znovu skontroluj tento riadok po posune
+      }
+    }
+    if (cleared){
+      const scores = [0, 100, 300, 500, 800]; // Tetris-like (1..4)
+      score += scores[cleared] * level;
+      lines += cleared;
+      const newLevel = Math.floor(lines / 10) + 1;
+      if (newLevel !== level){
+        level = newLevel;
+        dropInterval = Math.max(80, 800 - (level-1)*60); // zrýchlenie
+      }
+      updateUI();
+    }
+  }
+
+  // Ghost piece výpočet
+  function getGhost(){
+    const ghost = { ...current, y: current.y };
+    while(!collide(board, { ...ghost, y: ghost.y+1 })) ghost.y++;
+    return ghost;
+  }
+
+  // Renderovanie
+  function resizeCanvas(){
+    // prispôsob šírku podľa dostupného priestoru, zachovaj pomer 1:2
+    const wrap = CANVAS.parentElement.getBoundingClientRect();
+    const maxW = Math.min(440, wrap.width - 2);
+    CANVAS.width = Math.round(maxW/30)*30; // krok 30 pre ostré hrany
+    CANVAS.height = CANVAS.width * 2; // 10x20
+    draw();
+  }
+  window.addEventListener('resize', resizeCanvas);
+
+  function drawCell(x, y, color, alpha=1){
+    const bw = CANVAS.width / COLS;
+    const bh = CANVAS.height / ROWS;
+    CTX.globalAlpha = alpha;
+    CTX.fillStyle = color;
+    CTX.fillRect(x*bw, y*bh, bw, bh);
+    // lesk rámik
+    CTX.globalAlpha = alpha*0.35;
+    CTX.fillStyle = '#ffffff';
+    CTX.fillRect(x*bw, y*bh, bw, 3);
+    CTX.globalAlpha = 1;
+  }
+
+  function draw(){
+    // pozadie
+    CTX.clearRect(0,0,CANVAS.width,CANVAS.height);
+
+    // doska
+    for (let y=0;y<ROWS;y++){
+      for (let x=0;x<COLS;x++){
+        const c = board[y][x];
+        if (c) drawCell(x,y,c);
+      }
+    }
+
+    if (current){
+      // ghost piece
+      const ghost = getGhost();
+      for (let y=0;y<ghost.matrix.length;y++){
+        for (let x=0;x<ghost.matrix[y].length;x++){
+          if(ghost.matrix[y][x]){
+            const gx = ghost.x + x, gy = ghost.y + y;
+            if (gy>=0) drawCell(gx, gy, COLORS.ghost);
+          }
+        }
+      }
+      // current piece
+      for (let y=0;y<current.matrix.length;y++){
+        for (let x=0;x<current.matrix[y].length;x++){
+          if(current.matrix[y][x]){
+            const nx = current.x + x, ny = current.y + y;
+            if (ny>=0) drawCell(nx, ny, current.color);
+          }
+        }
+      }
+    }
+  }
+
+  // UI – Next & Hold
+  const nextQueueEl = document.getElementById('nextQueue');
+  const holdBoxEl = document.getElementById('holdBox');
+  function renderMini(matrix, container){
+    container.innerHTML = '';
+    const size = 4; // 4x4 mriežka
+    const grid = document.createElement('div');
+    grid.className = 'grid-preview';
+    grid.style.gridTemplateColumns = `repeat(${size}, 22px)`;
+    for (let y=0;y<size;y++){
+      for (let x=0;x<size;x++){
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        cell.style.background = (matrix[y] && matrix[y][x]) ? '#2b3a78' : 'transparent';
+        cell.style.border = (matrix[y] && matrix[y][x]) ? '1px solid #3d4fa6' : '1px dashed rgba(255,255,255,.06)';
+        container.appendChild(cell);
+      }
+    }
+  }
+  function updateNext(){
+    nextQueueEl.innerHTML = '';
+    for (let i=0;i<5;i++){
+      if(!nextQueue[i]) break;
+      const block = document.createElement('div');
+      block.className = 'grid-preview';
+      block.style.gridTemplateColumns = 'repeat(4,22px)';
+      const mat = to4x4(SHAPES[nextQueue[i]]);
+      for (let y=0;y<4;y++) for(let x=0;x<4;x++){
+        const cell = document.createElement('div');
+        cell.className='cell';
+        cell.style.background = mat[y][x] ? '#2b3a78' : 'transparent';
+        cell.style.border = mat[y][x] ? '1px solid #3d4fa6' : '1px dashed rgba(255,255,255,.06)';
+        block.appendChild(cell);
+      }
+      nextQueueEl.appendChild(block);
+    }
+  }
+  function to4x4(m){
+    const size = 4;
+    const res = Array.from({length:size},()=>Array(size).fill(0));
+    for(let y=0;y<m.length;y++) for(let x=0;x<m[y].length;x++) res[y][x]=m[y][x];
+    return res;
+  }
+  function updateHold(){
+    holdBoxEl.innerHTML='';
+    if (!hold) { renderMini([[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]], holdBoxEl); return; }
+    const mat = to4x4(SHAPES[hold]);
+    for (let y=0;y<4;y++) for(let x=0;x<4;x++){
+      const cell = document.createElement('div');
+      cell.className='cell';
+      cell.style.background = mat[y][x] ? '#2b3a78' : 'transparent';
+      cell.style.border = mat[y][x] ? '1px solid #3d4fa6' : '1px dashed rgba(255,255,255,.06)';
+      holdBoxEl.appendChild(cell);
+    }
+  }
+
+  // UI – KPI
+  const scoreEl = document.getElementById('score');
+  const levelEl = document.getElementById('level');
+  const linesEl = document.getElementById('lines');
+  function updateUI(){
+    scoreEl.textContent = score;
+    levelEl.textContent = level;
+    linesEl.textContent = lines;
+    updateNext();
+    updateHold();
+  }
+
+  // Ovládanie
+  document.addEventListener('keydown', e => {
+    if (!running) return;
+    if (e.repeat) e.preventDefault();
+    switch(e.code){
+      case 'ArrowLeft': move(-1); e.preventDefault(); break;
+      case 'ArrowRight': move(1); e.preventDefault(); break;
+      case 'ArrowDown': softDrop(); e.preventDefault(); break;
+      case 'ArrowUp': rotatePiece(1); e.preventDefault(); break;
+      case 'KeyX': rotatePiece(1); e.preventDefault(); break;
+      case 'KeyZ': rotatePiece(-1); e.preventDefault(); break;
+      case 'Space': hardDrop(); e.preventDefault(); break;
+      case 'KeyC': holdSwap(); e.preventDefault(); break;
+      case 'KeyP': togglePause(); e.preventDefault(); break;
+    }
+  });
+
+  // Logika pohybu
+  function move(dir){
+    const test = { ...current, x: current.x + dir };
+    if (!collide(board, test)){ current.x += dir; draw(); }
+  }
+  function softDrop(){
+    const test = { ...current, y: current.y + 1 };
+    if (!collide(board, test)){
+      current.y++;
+      score += 1; // malý bonus
+      updateUI();
+      draw();
+    } else {
+      lock();
+    }
+  }
+  function hardDrop(){
+    let dist = 0;
+    while(!collide(board, { ...current, y: current.y + 1 })) { current.y++; dist++; }
+    score += dist * 2;
+    lock();
+  }
+  function rotatePiece(dir){
+    const rotated = rotate(current.matrix, dir);
+    const test = { ...current, matrix: rotated };
+    // jednoduché wall-kicky
+    const kicks = [0, -1, 1, -2, 2];
+    for (const k of kicks){
+      if (!collide(board, { ...test, x: current.x + k })){
+        current.matrix = rotated; current.x += k; draw(); return;
+      }
+    }
+  }
+  function holdSwap(){
+    if (heldThisTurn) return; // len 1x na kus
+    if (!hold){
+      hold = current.type;
+      current = spawnPiece();
+    } else {
+      const t = hold; hold = current.type;
+      current = spawnSpecific(t);
+    }
+    heldThisTurn = true;
+    updateUI(); draw();
+  }
+  function spawnSpecific(type){
+    const matrix = cloneMatrix(SHAPES[type]);
+    const x = Math.floor((COLS - matrix[0].length)/2);
+    const y = -getTopOffset(matrix);
+    return { type, matrix, x, y, color: COLORS[type] };
+  }
+
+  function lock(){
+    merge(board, current);
+    clearLines();
+    current = spawnPiece();
+    heldThisTurn = false;
+    if (collide(board, current)){
+      running = false; gameOver = true;
+      showOverlay('Koniec hry', 'Stlač <b>Nová hra</b> pre reštart');
+    }
+    draw();
+  }
+
+  // Hlavný loop
+  function update(time=0){
+    if (!running) { lastTime = time; requestAnimationFrame(update); return; }
+    const delta = time - lastTime; lastTime = time;
+    accTime += delta;
+    if (accTime > dropInterval){
+      softDrop();
+      accTime = 0;
+    }
+    requestAnimationFrame(update);
+  }
+
+  // Pauza/Overlay
+  const overlayEl = document.getElementById('overlay');
+  const overlayTitle = document.getElementById('overlayTitle');
+  const overlaySubtitle = document.getElementById('overlaySubtitle');
+  function showOverlay(title, subtitle){
+    overlayTitle.innerHTML = title;
+    overlaySubtitle.innerHTML = subtitle || '';
+    overlayEl.style.display = 'flex';
+  }
+  function hideOverlay(){ overlayEl.style.display = 'none'; }
+  function togglePause(){
+    if (gameOver) return;
+    running = !running;
+    if (!running) showOverlay('Pauza', 'Stlač <b>P</b> pre pokračovanie'); else hideOverlay();
+  }
+
+  // Tlačidlá
+  document.getElementById('btnNew').addEventListener('click', newGame);
+  document.getElementById('btnPause').addEventListener('click', togglePause);
+
+  // Nová hra
+  function newGame(){
+    resetBoard();
+    nextQueue = getBag();
+    current = spawnPiece();
+    hold = null; heldThisTurn = false;
+    score = 0; level = 1; lines = 0; dropInterval = 800; accTime = 0; lastTime = 0; running = true; gameOver = false;
+    hideOverlay();
+    updateUI();
+    resizeCanvas();
+    draw();
+  }
+
+  // init
+  newGame();
+  requestAnimationFrame(update);
+})();
+</script>
+</body>
+</html>
